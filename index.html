@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tickle-Me-Myles — Final</title>
+  <style>
+    html, body {
+      margin:0;
+      padding:0;
+      background:#1e1e24;
+      color:#fff;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      height:100%;
+    }
+    body {
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:flex-start;
+    }
+
+    /* Intro screen — TOP aligned background */
+    #introScreen {
+      position:fixed;
+      inset:0;
+      background:url('introbackground.jpg') top center/cover no-repeat;
+      display:flex;
+      align-items:flex-end;
+      justify-content:center;
+      padding-bottom:15vh;
+      z-index:20;
+      transition:opacity .4s ease;
+    }
+    #introScreen.hidden {
+      opacity:0;
+      pointer-events:none;
+    }
+    #btnIntroPlay {
+      background:#5b8cff;
+      color:#fff;
+      padding:18px 40px;
+      border-radius:20px;
+      font-size:32px;
+      font-weight:700;
+      border:none;
+      cursor:pointer;
+      box-shadow:0 8px 25px rgba(0,0,0,.35);
+    }
+    #btnIntroPlay:hover {
+      filter:brightness(1.15);
+    }
+
+    /* Game layout */
+    #wrap {
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:8px;
+      padding:10px;
+    }
+    #hud {
+      width:1280px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+    .panel {
+      background:#282833;
+      padding:8px 12px;
+      border-radius:12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25);
+      display:flex;
+      align-items:center;
+      gap:10px;
+    }
+    #title {
+      font-weight:700;
+      letter-spacing:.5px;
+    }
+    #canvasWrap {
+      width:1280px;
+      height:720px;
+      background:#7cc4ff;
+      position:relative;
+      border-radius:14px;
+      overflow:hidden;
+      box-shadow:0 8px 24px rgba(0,0,0,.35);
+    }
+    canvas {
+      width:100%;
+      height:100%;
+      display:block;
+      background:#cfe9ff;
+    }
+    button {
+      background:#5b8cff;
+      border:none;
+      color:#fff;
+      padding:8px 12px;
+      border-radius:12px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    button:hover {
+      filter:brightness(1.1);
+    }
+    #healthBar {
+      width:240px;
+      height:18px;
+      background:#3a3a46;
+      border-radius:10px;
+      overflow:hidden;
+      position:relative;
+    }
+    #healthFill {
+      position:absolute;
+      left:0;
+      top:0;
+      bottom:0;
+      width:100%;
+      background:linear-gradient(90deg,#4cd964,#2ecc71);
+    }
+    .toggle {
+      background:#3a3a46;
+      padding:6px 10px;
+      border-radius:10px;
+      font-size:14px;
+    }
+
+    .overlay {
+      position:absolute;
+      inset:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:rgba(0,0,0,.55);
+      backdrop-filter: blur(2px);
+      color:#fff;
+      z-index:10;
+    }
+    .card {
+      background:#22232c;
+      border-radius:16px;
+      padding:20px;
+      width:560px;
+      box-shadow:0 10px 30px rgba(0,0,0,.5);
+      text-align:center;
+      max-height:80%;
+      overflow:auto;
+    }
+    .card h2 { margin:0 0 8px 0; }
+    .card p  { opacity:.9; }
+
+    .row {
+      display:flex;
+      gap:8px;
+      justify-content:center;
+      margin-top:12px;
+      flex-wrap:wrap;
+    }
+
+    #captions {
+      position:absolute;
+      left:0;
+      right:0;
+      bottom:12px;
+      text-align:center;
+      font-weight:700;
+      text-shadow:0 2px 6px rgba(0,0,0,.6);
+    }
+
+    /* Video overlay on top of everything */
+    #videoOverlay {
+      position:absolute;
+      inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background:rgba(0,0,0,0.85);
+      z-index:30;
+    }
+    #videoOverlay video {
+      max-width:90%;
+      max-height:90%;
+      border-radius:16px;
+      box-shadow:0 10px 30px rgba(0,0,0,.7);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Intro screen -->
+  <div id="introScreen">
+    <button id="btnIntroPlay">PLAY</button>
+  </div>
+
+  <!-- Game UI / Canvas -->
+  <div id="wrap">
+    <div id="hud">
+      <div class="panel" id="title">Tickle-Me-Myles</div>
+      <div class="panel">Time: <span id="time">60</span>s</div>
+      <div class="panel">Myles Hits: <span id="hits">0</span>/15</div>
+      <div class="panel">
+        Health:
+        <div id="healthBar"><div id="healthFill"></div></div>
+        <span id="healthText">100</span>
+      </div>
+      <div class="panel">
+        <button id="btnStart">Start</button>
+        <button id="btnRestart" style="display:none">Replay</button>
+        <button id="btnMute" class="toggle" aria-pressed="false" title="Mute / Unmute">🔊</button>
+        <button id="btnCaptions" class="toggle" aria-pressed="false" title="Toggle captions">CC</button>
+      </div>
+    </div>
+
+    <div id="canvasWrap">
+      <canvas id="game" width="1280" height="720" aria-label="Tickle-Me-Myles game canvas"></canvas>
+
+      <!-- Game overlay (welcome / win / lose) -->
+      <div id="overlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-live="polite">
+        <div class="card"></div>
+      </div>
+
+      <!-- Captions -->
+      <div id="captions" hidden></div>
+
+      <!-- Video overlay (plays on win/lose) -->
+      <div id="videoOverlay">
+        <video id="endVideo" playsinline></video>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ---------------- CONFIG ----------------
+const CONFIG = {
+  canvas: { w: 1280, h: 720 },
+  roundSeconds: 60,
+  targetHitsToWin: 15,
+  maxConcurrent: 3,
+  healthStart: 100,
+  popVisibleMsStart: 900,
+  popVisibleMsEnd: 600,
+  spawnIntervalStartMs: 700,
+  spawnIntervalEndMs: 450,
+  clickCooldownMs: 150,
+  captions: true,
+  mix: [
+    { myles: 0.55, neutral: 0.25, harmful: 0.20 },
+    { myles: 0.45, neutral: 0.25, harmful: 0.30 },
+    { myles: 0.35, neutral: 0.25, harmful: 0.40 },
+  ],
+  voices: {
+    win: "hehehe you catched me! Now what?",
+    lose: "hehehe you'll never catch me",
+    mylesGiggle: "hehe hehe hehe!",
+    sourCream: "ooo cweemy",
+    goatPoop: "oh no, I made a mess",
+    console: "oh no, I goofed!",
+    neutral_golf: "oh noooo, did I win again?",
+    neutral_cat: "hehe that's my kitty cat",
+    neutral_bourbon: "are you even a boy!?",
+    neutral_soccer: "meeeeeeeelayz",
+    neutral_briefs: "oh noooo what will you do with those?",
+  },
+  damage: { sourCream: 10, goatPoop: 10, console: 25 },
+};
+
+// ---------------- ASSETS & FILE MAP ----------------
+const ASSETS = { images:{}, audio:{} };
+
+// All files are expected to be in the same folder as index.html
+const IMAGE_FILES = {
+  background: "background.png",
+  hay:        "hay.png",
+  hole:       "hole.png",
+  myles:      "myles_idle.png",
+  myles_hit:  "myles_hit.png",
+  golf:       "golf.png",
+  cat:        "cat.png",
+  bourbon:    "bourbon.png",
+  soccer:     "soccer.png",
+  briefs:     "briefs.png",
+  sourCream:  "sourcream.png",
+  goatPoop:   "goatpoop.png",
+  console:    "console.png",
+};
+
+const AUDIO_FILES = {
+  win:             "win.mp3",
+  lose:            "lose.mp3",
+  mylesGiggle:     "myles_giggle.mp3",
+  sourCream:       "sourcream.mp3",
+  goatPoop:        "goatpoop.mp3",
+  console:         "console_voice.mp3",
+  neutral_golf:    "neutral_golf.mp3",
+  neutral_cat:     "neutral_cat.mp3",
+  neutral_bourbon: "neutral_bourbon.mp3",
+  neutral_soccer:  "neutral_soccer.mp3",
+  neutral_briefs:  "neutral_briefs.mp3",
+  squish:          "squish.mp3",
+  fart:            "fart.mp3",
+  explosion:       "explosion.mp3",
+};
+
+// Preload all images & audio
+async function preloadAssets() {
+  const imgPromises = Object.entries(IMAGE_FILES).map(([key, filename]) => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload  = () => { ASSETS.images[key] = img; resolve(); };
+      img.onerror = () => { console.warn("Image failed to load:", filename); resolve(); };
+      img.src = filename;
+    });
+  });
+
+  const audioPromises = Object.entries(AUDIO_FILES).map(([key, filename]) => {
+    return new Promise((resolve) => {
+      const audio = new Audio();
+      audio.oncanplaythrough = () => { ASSETS.audio[key] = audio; resolve(); };
+      audio.onerror          = () => { console.warn("Audio failed to load:", filename); resolve(); };
+      audio.src = filename;
+    });
+  });
+
+  await Promise.all([...imgPromises, ...audioPromises]);
+}
+
+// ---------------- STATE ----------------
+let state = {
+  running:false,
+  timeLeft:CONFIG.roundSeconds,
+  hits:0,
+  health:CONFIG.healthStart,
+  muted:false,
+  captions:CONFIG.captions,
+  spawnTimer:0,
+  lastTick:0,
+  objects:[],
+  lastClickAtById:new Map(),
+};
+let idCounter = 0;
+
+// ---------------- CANVAS ----------------
+const canvas = document.getElementById('game');
+const ctx     = canvas.getContext('2d');
+
+// ---------------- AUDIO / VOICE ----------------
+function playVoice(key){
+  if(state.muted) return;
+  const clip = ASSETS.audio[key];
+  if(clip){
+    try {
+      const a = clip.cloneNode();
+      a.volume = 1.0;
+      a.play();
+      showCaption(CONFIG.voices[key] || key);
+    } catch(e){}
+    return;
+  }
+  speak(CONFIG.voices[key] || key);
+}
+
+let ttsDebounceAt = 0;
+function speak(text){
+  const now = performance.now();
+  if(now - ttsDebounceAt < 250) return;
+  ttsDebounceAt = now;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    showCaption(text);
+  } catch(e){}
+}
+
+function showCaption(text){
+  const el = document.getElementById('captions');
+  if(!state.captions){ el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = text;
+  clearTimeout(showCaption._t);
+  showCaption._t = setTimeout(()=>{ el.hidden = true; }, 1200);
+}
+
+// Procedural SFX fallback (used if no audio file is loaded)
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+function ensureAudio(){ if(!audioCtx) audioCtx = new AudioCtx(); }
+
+function sfx(type){
+  if(state.muted) return;
+  ensureAudio();
+  if(ASSETS.audio[type]){
+    try{ ASSETS.audio[type].cloneNode().play(); } catch(e){}
+    return;
+  }
+  if(type==='explosion') return sfxExplosion();
+  if(type==='fart')      return sfxFart();
+  if(type==='squish')    return sfxSquish();
+}
+function sfxExplosion(){
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type='sawtooth';
+  o.frequency.setValueAtTime(220,audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(40,audioCtx.currentTime+0.15);
+  g.gain.value=0.6;
+  g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.18);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime+0.18);
+}
+function sfxFart(){
+  const n = noise(0.25);
+  const f = audioCtx.createBiquadFilter();
+  f.type='lowpass'; f.frequency.value=150;
+  n.connect(f).connect(audioCtx.destination);
+}
+function sfxSquish(){
+  const n = noise(0.15);
+  const f = audioCtx.createBiquadFilter();
+  f.type='lowpass'; f.frequency.value=800;
+  n.connect(f).connect(audioCtx.destination);
+}
+function noise(duration){
+  const N = audioCtx.sampleRate * duration;
+  const buf = audioCtx.createBuffer(1,N,audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for(let i=0;i<N;i++) data[i] = (Math.random()*2-1)*(1-i/N);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf; src.start();
+  const g = audioCtx.createGain();
+  g.gain.value = 0.6;
+  g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+duration);
+  src.connect(g);
+  return g;
+}
+
+// ---------------- SPAWN POINTS ----------------
+const SPAWN_POINTS = {
+  hay:   [ {x:260,y:540},{x:520,y:560},{x:780,y:545},{x:1040,y:565},{x:980,y:500} ],
+  holes: [ {x:200,y:610},{x:460,y:620},{x:720,y:615},{x:980,y:625},{x:1100,y:610} ],
+};
+
+// ---------------- OBJECT TYPES ----------------
+const TYPES = { MYLES:'myles', NEUTRAL:'neutral', HARMFUL:'harmful' };
+
+const NEUTRALS = [
+  { key:'golf',   label:'Golf Clubs', color:'#b3e5fc', voiceKey:'neutral_golf' },
+  { key:'cat',    label:'Barn Cat',   color:'#ffd180', voiceKey:'neutral_cat' },
+  { key:'bourbon',label:'Bourbon',    color:'#d7ccc8', voiceKey:'neutral_bourbon' },
+  { key:'soccer', label:'Soccer Ball',color:'#c5e1a5', voiceKey:'neutral_soccer' },
+  { key:'briefs', label:'Briefs',     color:'#f8bbd0', voiceKey:'neutral_briefs' },
+];
+
+const HARMFUL = [
+  { key:'sourCream', label:'Sour Cream', color:'#e0f7fa', damage:CONFIG.damage.sourCream, voiceKey:'sourCream', sfx:'squish' },
+  { key:'goatPoop',  label:'Goat Poop',  color:'#a1887f', damage:CONFIG.damage.goatPoop,  voiceKey:'goatPoop',  sfx:'fart'   },
+  { key:'console',   label:'GameBox',    color:'#90a4ae', damage:CONFIG.damage.console,   voiceKey:'console',   sfx:'explosion' },
+];
+
+// ---------------- DRAW HELPERS ----------------
+function drawBackground(){
+  const bg = ASSETS.images.background;
+  if(bg){
+    ctx.drawImage(bg,0,0,canvas.width,canvas.height);
+  } else {
+    const g = ctx.createLinearGradient(0,0,0,canvas.height);
+    g.addColorStop(0,'#8fd0ff'); g.addColorStop(1,'#cfe9ff');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#9bd36d';
+    ctx.fillRect(0, canvas.height*0.55, canvas.width, canvas.height*0.45);
+    ctx.fillStyle='#c63d3d';
+    ctx.fillRect(50,220,240,200);
+    ctx.fillStyle='#fff';
+    ctx.fillRect(150,280,60,80);
+  }
+  for(const s of SPAWN_POINTS.hay)   drawHay(s.x,s.y);
+  for(const s of SPAWN_POINTS.holes) drawHole(s.x,s.y);
+}
+function drawHay(x,y){
+  const img = ASSETS.images.hay;
+  if(img){ ctx.drawImage(img,x-60,y-50,120,100); return; }
+  ctx.fillStyle='#f1d46a';
+  ctx.strokeStyle='#d2b64a';
+  ctx.lineWidth=4;
+  roundRect(ctx,x-60,y-40,120,80,14,true,true);
+}
+function drawHole(x,y){
+  const img = ASSETS.images.hole;
+  if(img){ ctx.drawImage(img,x-90,y-30,180,60); return; }
+  ctx.fillStyle='#6b4b2a';
+  ellipse(ctx,x,y,80,28);
+}
+function roundRect(ctx,x,y,w,h,r,fill,stroke){
+  if(w<2*r) r=w/2;
+  if(h<2*r) r=h/2;
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,  x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,  y+h,r);
+  ctx.arcTo(x,  y+h,x,  y,  r);
+  ctx.arcTo(x,  y,  x+w,y,  r);
+  ctx.closePath();
+  if(fill)   ctx.fill();
+  if(stroke) ctx.stroke();
+}
+function ellipse(ctx,x,y,rx,ry){
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawMyles(x,y,w,h,life){
+  const sprite = ASSETS.images.myles;
+  if(sprite){ ctx.drawImage(sprite,x,y,w,h); return; }
+  const pulse = Math.sin(life/400*Math.PI*2)*0.05;
+  const scale = 1 + pulse;
+  const cx = x + w/2, cy = y + h/2;
+  ctx.save();
+  ctx.translate(cx,cy); ctx.scale(scale,scale); ctx.translate(-cx,-cy);
+  ctx.fillStyle='#ffeb3b'; ctx.strokeStyle='#fbc02d'; ctx.lineWidth=6;
+  roundRect(ctx,x,y,w,h,24,true,true);
+  ctx.fillStyle='#222';
+  ctx.beginPath(); ctx.arc(x+w*0.35,y+h*0.4,10,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+w*0.65,y+h*0.4,10,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+w*0.5,y+h*0.65,30,0,Math.PI);   ctx.stroke();
+  ctx.restore();
+}
+function drawNeutral(obj,x,y){
+  const img = ASSETS.images[obj.variant];
+  if(img){ ctx.drawImage(img,x,y,obj.w,obj.h); return; }
+  ctx.fillStyle=obj.color; ctx.strokeStyle='#333'; ctx.lineWidth=4;
+  roundRect(ctx,x,y,obj.w,obj.h,20,true,true);
+  label(obj.label,x+obj.w/2,y+obj.h/2);
+}
+function drawHarmful(obj,x,y){
+  const key = obj.variant==='sourCream' ? 'sourCream' : (obj.variant==='goatPoop'?'goatPoop':'console');
+  const img = ASSETS.images[key];
+  if(img){ ctx.drawImage(img,x,y,obj.w,obj.h); return; }
+  ctx.fillStyle=obj.color; ctx.strokeStyle='#333'; ctx.lineWidth=4;
+  roundRect(ctx,x,y,obj.w,obj.h,20,true,true);
+  label(obj.label + (obj.variant==='console'?' (−25)':' (−10)'), x+obj.w/2,y+obj.h/2);
+}
+function label(text,cx,cy){
+  ctx.fillStyle='#132';
+  ctx.font='bold 18px system-ui';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(text,cx,cy);
+}
+
+// ---------------- GAME LOOP ----------------
+function render(){
+  drawBackground();
+  const now = performance.now();
+  for(const obj of state.objects){
+    const life = now - obj.born;
+    const yOffset = -40 * Math.sin(Math.PI * Math.min(1,life/obj.ttl));
+    const x = obj.x - obj.w/2;
+    const y = obj.y - obj.h - 10 + yOffset;
+    if(obj.type===TYPES.MYLES)      drawMyles(x,y,obj.w,obj.h,life);
+    else if(obj.type===TYPES.NEUTRAL) drawNeutral(obj,x,y);
+    else                             drawHarmful(obj,x,y);
+    if(life > obj.ttl) obj.expired = true;
+  }
+  state.objects = state.objects.filter(o=>!o.expired);
+  requestAnimationFrame(render);
+}
+
+function loop(now){
+  if(!state.running){
+    state.lastTick = performance.now();
+    return requestAnimationFrame(loop);
+  }
+  const dt = now - state.lastTick;
+  state.lastTick = now;
+  state.spawnTimer -= dt;
+  if(state.objects.length < CONFIG.maxConcurrent && state.spawnTimer <= 0){
+    state.objects.push(makeObject());
+    state.spawnTimer = currentSpawnInterval();
+  }
+  timeTick(dt);
+  requestAnimationFrame(loop);
+}
+
+function timeTick(dt){
+  const prev = Math.ceil(state.timeLeft);
+  state.timeLeft -= dt/1000;
+  if(state.timeLeft < 0) state.timeLeft = 0;
+  const cur = Math.ceil(state.timeLeft);
+  if(cur !== prev) updateTimeUI();
+  if(state.timeLeft === 0){
+    endRound(false);
+  }
+}
+
+// ---------------- SPAWNING ----------------
+function makeObject(){
+  const {segment} = getPhase();
+  const probs = CONFIG.mix[segment];
+  const r = Math.random();
+  let type;
+  if(r < probs.myles) type = TYPES.MYLES;
+  else if(r < probs.myles + probs.neutral) type = TYPES.NEUTRAL;
+  else type = TYPES.HARMFUL;
+
+  const fromHay = Math.random() < 0.5;
+  const slots   = fromHay ? SPAWN_POINTS.hay : SPAWN_POINTS.holes;
+  const spot    = slots[Math.floor(Math.random()*slots.length)];
+  const id      = ++idCounter;
+
+  let obj = {
+    id,
+    type,
+    x:spot.x,
+    y:spot.y,
+    born:performance.now(),
+    ttl: currentVisibleMs(),
+    w:180,
+    h:180,
+    hit:false,
+    variant:null,
+    sfxType:null,
+    label:'',
+    damage:0,
+    voiceKey:null,
+  };
+
+  if(type===TYPES.NEUTRAL){
+    const n = NEUTRALS[Math.floor(Math.random()*NEUTRALS.length)];
+    Object.assign(obj,{ variant:n.key, color:n.color, label:n.label, voiceKey:n.voiceKey });
+  } else if(type===TYPES.HARMFUL){
+    const h = HARMFUL[Math.floor(Math.random()*HARMFUL.length)];
+    Object.assign(obj,{ variant:h.key, color:h.color, label:h.label, damage:h.damage, voiceKey:h.voiceKey, sfxType:h.sfx });
+  } else {
+    Object.assign(obj,{ variant:'myles', color:'#ffec99', label:'Myles' });
+  }
+
+  return obj;
+}
+
+function currentVisibleMs(){
+  const {progress} = getPhase();
+  const a = CONFIG.popVisibleMsStart, b = CONFIG.popVisibleMsEnd;
+  return Math.round(a + (b-a)*progress);
+}
+function currentSpawnInterval(){
+  const {progress} = getPhase();
+  const a = CONFIG.spawnIntervalStartMs, b = CONFIG.spawnIntervalEndMs;
+  return Math.round(a + (b-a)*progress);
+}
+function getPhase(){
+  const elapsed  = CONFIG.roundSeconds - state.timeLeft;
+  const progress = Math.min(1, elapsed / CONFIG.roundSeconds);
+  const segment  = (elapsed < 20) ? 0 : (elapsed < 40 ? 1 : 2);
+  return { elapsed, progress, segment };
+}
+
+// ---------------- INPUT ----------------
+canvas.addEventListener('pointerdown', onPointer);
+
+function onPointer(e){
+  if(!state.running) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top)  * (canvas.height/ rect.height);
+
+  for(let i=state.objects.length-1;i>=0;i--){
+    const o  = state.objects[i];
+    const ox = o.x - o.w/2;
+    const oy = o.y - o.h - 10;
+    if(x>=ox && x<=ox+o.w && y>=oy && y<=oy+o.h){
+      const last = state.lastClickAtById.get(o.id) || 0;
+      if(performance.now()-last < CONFIG.clickCooldownMs) return;
+      state.lastClickAtById.set(o.id, performance.now());
+      handleHit(o);
+      return;
+    }
+  }
+}
+
+function handleHit(o){
+  if(o.hit) return;
+  o.hit = true; o.expired = true;
+
+  if(o.type===TYPES.MYLES){
+    state.hits++; updateHitsUI();
+    playVoice('mylesGiggle');
+    if(ASSETS.images.myles_hit){
+      const img = ASSETS.images.myles;
+      ASSETS.images.myles = ASSETS.images.myles_hit;
+      // Linger tummy-grab sprite for 0.9s
+      setTimeout(()=>{ ASSETS.images.myles = img; }, 900);
+    }
+    if(state.hits >= CONFIG.targetHitsToWin) return endRound(true);
+  } else if(o.type===TYPES.NEUTRAL){
+    if(o.voiceKey) playVoice(o.voiceKey);
+  } else {
+    state.health -= o.damage;
+    if(state.health < 0) state.health = 0;
+    updateHealthUI();
+    if(o.sfxType) sfx(o.sfxType);
+    if(o.voiceKey) playVoice(o.voiceKey);
+    if(state.health <= 0) return endRound(false);
+  }
+}
+
+// ---------------- UI ----------------
+const elTime        = document.getElementById('time');
+const elHits        = document.getElementById('hits');
+const elHealthText  = document.getElementById('healthText');
+const elHealthFill  = document.getElementById('healthFill');
+const elOverlay     = document.getElementById('overlay');
+const elBtnStart    = document.getElementById('btnStart');
+const elBtnRestart  = document.getElementById('btnRestart');
+const elBtnMute     = document.getElementById('btnMute');
+const elBtnCaptions = document.getElementById('btnCaptions');
+const videoOverlay  = document.getElementById('videoOverlay');
+const endVideo      = document.getElementById('endVideo');
+
+function updateTimeUI(){ elTime.textContent = Math.ceil(state.timeLeft); }
+function updateHitsUI(){ elHits.textContent = state.hits; }
+function updateHealthUI(){
+  elHealthText.textContent = Math.round(state.health);
+  elHealthFill.style.width = Math.max(0,state.health) + '%';
+  if(state.health>60)      elHealthFill.style.background = 'linear-gradient(90deg,#4cd964,#2ecc71)';
+  else if(state.health>30) elHealthFill.style.background = 'linear-gradient(90deg,#ffd166,#f6b73c)';
+  else                     elHealthFill.style.background = 'linear-gradient(90deg,#ff6b6b,#ff4757)';
+}
+
+function showOverlay(type){
+  const card = elOverlay.querySelector('.card');
+  card.innerHTML = '';
+  const h2  = document.createElement('h2');
+  const p   = document.createElement('p');
+  const row = document.createElement('div');
+  row.className = 'row';
+  const btn = document.createElement('button');
+
+  if(type==='start'){
+    h2.textContent = 'Welcome to Tickle-Me-Myles';
+    p.innerHTML   = 'Click (or tap) on <b>Myles</b> when he pops out from holes or hay bales. Avoid harmful objects — they reduce your health. Neutral objects just speak a line. Score 15 tickles in 60s to win!';
+    btn.textContent = 'Play';
+    btn.onclick     = startRound;
+  } else if(type==='win'){
+    h2.textContent  = 'You win!';
+    p.textContent   = 'Great job — Myles is thoroughly tickled.';
+    btn.textContent = 'Play again';
+    btn.onclick     = startRound;
+    playVoice('win');
+  } else {
+    h2.textContent  = 'Game over';
+    p.textContent   = 'So close! Try again.';
+    btn.textContent = 'Try again';
+    btn.onclick     = startRound;
+    playVoice('lose');
+  }
+
+  card.appendChild(h2);
+  card.appendChild(p);
+  card.appendChild(row);
+  row.appendChild(btn);
+  elOverlay.style.display = 'flex';
+}
+function hideOverlay(){
+  elOverlay.style.display = 'none';
+}
+
+function resetState(){
+  state.running   = false;
+  state.timeLeft  = CONFIG.roundSeconds; updateTimeUI();
+  state.hits      = 0;                   updateHitsUI();
+  state.health    = CONFIG.healthStart;  updateHealthUI();
+  state.objects.length = 0;
+  state.lastClickAtById.clear();
+  state.spawnTimer = 0;
+  state.lastTick   = performance.now();
+}
+
+// Play end-of-game video, then show win/lose overlay
+function playEndVideoAndThenOverlay(win){
+  if(!endVideo || !videoOverlay){
+    // Fallback: just show overlay
+    showOverlay(win ? 'win' : 'lose');
+    return;
+  }
+
+  videoOverlay.style.display = 'flex';
+  videoOverlay.style.opacity = '1';
+  endVideo.src = 'myles_is_tickled.mp4';
+  endVideo.currentTime = 0;
+
+  // Try to play (browsers should allow since it's triggered by user/game end)
+  endVideo.play().catch(()=>{});
+
+  // After 8 seconds, fade out video and show overlay
+  setTimeout(()=>{
+    videoOverlay.style.transition = 'opacity 0.4s ease';
+    videoOverlay.style.opacity = '0';
+    setTimeout(()=>{
+      endVideo.pause();
+      endVideo.currentTime = 0;
+      videoOverlay.style.display = 'none';
+      videoOverlay.style.opacity = '1';
+      videoOverlay.style.transition = '';
+      showOverlay(win ? 'win' : 'lose');
+    }, 400);
+  }, 8000);
+}
+
+function startRound(){
+  hideOverlay();
+  resetState();
+  state.running = true;
+  elBtnStart.style.display   = 'none';
+  elBtnRestart.style.display = 'inline-block';
+}
+function endRound(win){
+  state.running = false;
+  playEndVideoAndThenOverlay(win);
+}
+
+// Controls
+elBtnStart.addEventListener('click', ()=> showOverlay('start'));
+elBtnRestart.addEventListener('click',()=> showOverlay('start'));
+elBtnMute.addEventListener('click', (e)=>{
+  state.muted = !state.muted;
+  e.currentTarget.setAttribute('aria-pressed', String(state.muted));
+  e.currentTarget.textContent = state.muted ? '🔇' : '🔊';
+});
+elBtnCaptions.addEventListener('click', (e)=>{
+  state.captions = !state.captions;
+  e.currentTarget.setAttribute('aria-pressed', String(state.captions));
+});
+
+// Intro screen wiring
+const introScreen  = document.getElementById('introScreen');
+const btnIntroPlay = document.getElementById('btnIntroPlay');
+
+btnIntroPlay.addEventListener('click', ()=>{
+  introScreen.classList.add('hidden');
+  setTimeout(()=>{ introScreen.style.display='none'; }, 400);
+  // Now show game overlay explaining how to play
+  showOverlay('start');
+});
+
+// ---------------- BOOT ----------------
+(async function init() {
+  await preloadAssets();
+  resetState();
+  requestAnimationFrame(loop);
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
